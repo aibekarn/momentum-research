@@ -11,6 +11,7 @@ SQL_DIR = PROJECT_ROOT / 'sql'
 DB_PATH = PROJECT_ROOT / 'data' / 'momentum.db'
 
 NAME_LABEL = '-- name:'  # marks the start of each query in 01_extract.sql
+VIEW_FILES = ['02_universe.sql', '03_signal.sql', '04_ranks.sql']  # in order: ranks reads the other two
 
 
 def split_named_queries(sql_text: str) -> dict[str, str]:
@@ -62,6 +63,17 @@ def load_into_sqlite(results: dict[str, pd.DataFrame], schema_sql: str, db_path:
         con.close()
 
 
+def create_views(sql_dir: Path, db_path: Path) -> None:
+    """Create the universe, signal and ranks views from their SQL files."""
+    con = sqlite3.connect(db_path)
+    try:
+        for file_name in VIEW_FILES:
+            con.executescript((sql_dir / file_name).read_text())
+        con.commit()
+    finally:
+        con.close()
+
+
 def main() -> None:
     """Extract everything from WRDS and rebuild data/momentum.db."""
     queries = split_named_queries((SQL_DIR / '01_extract.sql').read_text())
@@ -70,6 +82,7 @@ def main() -> None:
     # fetch everything before touching the database, so a WRDS failure leaves the old one intact
     results = fetch_from_wrds(queries)
     load_into_sqlite(results, schema_sql, DB_PATH)
+    create_views(SQL_DIR, DB_PATH)
 
     for name, df in results.items():
         print(f'{name}: {len(df):,} rows')
